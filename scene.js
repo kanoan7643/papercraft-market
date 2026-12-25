@@ -12,14 +12,15 @@
 // LAYOUT   Lane bends through frame; stalls both sides, tree at the bend, lantern poles,
 //          crates/stools/people groups, pine trees and houses behind.
 // MOTION   Pieces rise on hinges with overshoot (harness), gentle sway; drag to look,
-//          click to fold flat / unfold.
+//          WASD / joystick walk the hero; fold only via its button.
 // LIFE     Falling snow (paper-life fallers), steam puffs over food stalls.
 // TYPES    drawnPiece layered cards; crosses for tree/pines/lantern poles.
-// SOUND    Harness paper flap sounds on fold/unfold only.
+// SOUND    Felt-piano Jingle Bells loop (music button), paper flaps, tap chimes.
 // BANNED   Gloss, grey shadows, sticker halos, edge-on slivers, copied example subjects.
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { createLife } from 'papercraft/lib/paper-life.js';
 import { createHarness } from './harness.js';
+import { FeltPianoPlayer } from 'papercraft/lib/paper-music.js';
 
 const C = {
   ground: '#2e3350', lane: '#4a4468', laneEdge: '#6a5f8a', snow: '#e8ecf4', snowShade: '#c3cbe0',
@@ -28,11 +29,13 @@ const C = {
   woodDeep: '#6b4226', teal: '#2e7d74', pink: '#e88ca0', wall: '#d9c39a', roof: '#7a3b2e',
 };
 const laneX = (z) => Math.sin(z * 0.11 + 0.6) * 5 + Math.sin(z * 0.05) * 3;
+const HERO_AT = [laneX(10), 10];
 const H = createHarness({
-  ground: C.ground, mood: 'night',
-  view: { pitch: 47, dist: 58, target: [0, 1.5, -8] },
+  ground: C.ground, mood: 'night', play: true, autoOpen: false,
+  view: { pitch: 47, dist: 46, target: [HERO_AT[0], 1.5, HERO_AT[1] - 6] },
   bounds: { x0: -56, x1: 56, z0: -54, z1: 34 },
-  subject: [laneX(-6), -6],
+  walkArea: { x0: -24, x1: 24, z0: -38, z1: 20 },
+  subject: HERO_AT,
 });
 const D = P2.draw2;
 let rnd = P2.rng(71225);
@@ -212,7 +215,7 @@ for (let z = -30; z <= 14; z += 7.5) {
     if (z > -16 && z < -2 && side === 1) continue;              // clearing for the tree
     const x = laneX(z) + side * between(6.4, 7.4);
     const [sc, aa, ab, food] = stallStyles[si++ % stallStyles.length];
-    const h = H.popup(...stall(sc, aa, ab, food), { x, z: z + between(-0.8, 0.8), yaw: side < 0 ? 0.32 : -0.32, scale: between(1.25, 1.45), sway: 0.15 });
+    const h = H.popup(...stall(sc, aa, ab, food), { x, z: z + between(-0.8, 0.8), yaw: side < 0 ? 0.32 : -0.32, scale: between(1.25, 1.45), sway: 0.15, solid: 1.7 });
     H.glowing(h.group);
     H.lamp(x - side * 1.6, 2.6, z + 1.2, 1.1, 12);
     steamAt.push([x - side * 0.8, 2.2, z + 0.8]);
@@ -225,14 +228,14 @@ for (let z = -30; z <= 14; z += 7.5) {
 for (let z = -32; z <= 16; z += 8) {
   const side = (z / 8) % 2 === 0 ? -1 : 1;
   const x = laneX(z) + side * 4.9;
-  const h = H.popup(...lanternPole(), { x, z, cross: true, scale: 1.15, sway: 0.2 });
+  const h = H.popup(...lanternPole(), { x, z, cross: true, scale: 1.15, sway: 0.2, solid: 0.45 });
   H.glowing(h.group);
   H.lamp(x, 4.2, z, 1.2, 13);
 }
 // the Christmas tree at the bend (crossed cards so it reads from every side)
 {
   const x = laneX(-9) + 8.6, z = -9;
-  const h = H.popup(...christmasTree(), { x, z, cross: true, scale: 1.55, sway: 0.12 });
+  const h = H.popup(...christmasTree(), { x, z, cross: true, scale: 1.55, sway: 0.12, solid: 1.3 });
   H.glowing(h.group);
   H.lamp(x, 5.5, z + 1, 1.4, 16);
   H.popup(...snowman(), { x: x - 4.6, z: z + 3.4, yaw: -0.25, scale: 1.25 });
@@ -269,6 +272,88 @@ for (const [sx, dz, s] of [[-1.05, 5.5, 2.0], [1.05, 6.5, 2.1], [0.35, 8.5, 1.6]
   const h = H.popup(...lanternPole(), { x: p.x, z: p.z + dz, cross: true, scale: s, sway: 0.2 });
   H.glowing(h.group);
 }
+
+// ---- hero: a Santa-hat paper kid you walk through the market (WASD / arrows / joystick) ----
+const heroHandle = H.popup(...person(C.red, C.red), { x: HERO_AT[0], z: HERO_AT[1], yaw: Math.PI, cross: true, scale: 1.5, sway: 0.1 });
+H.setHero(heroHandle, { stride: (walked, gait) => {
+  const node = heroHandle.pivot.children[0];
+  if (node) node.position.y = Math.abs(Math.sin(walked * 2.4)) * 0.14 * gait;   // paper bob while walking
+} });
+
+// ---- background music: felt-piano Jingle Bells loop (public-domain tune), button toggles ----
+const NOTE = { C4:60,D4:62,E4:64,F4:65,G4:67,A4:69,B4:71,C5:72,D5:74,E5:76,G5:79 };
+const bar = (chord, bass, mel) => ({ beats: 4, chord, bass: [[0, bass], [2, bass + 7]], melody: mel.map(([b, n]) => [b, NOTE[n]]) });
+const player = new FeltPianoPlayer({ bpm: 112, gain: 0.5, seed: 1225, bars: [
+  bar([48,52,55], 36, [[0,'E4'],[1,'E4'],[2,'E4']]),
+  bar([48,52,55], 36, [[0,'E4'],[1,'E4'],[2,'E4']]),
+  bar([48,52,55], 36, [[0,'E4'],[1,'G4'],[2,'C4'],[3,'D4']]),
+  bar([48,52,55], 36, [[0,'E4']]),
+  bar([53,57,60], 41, [[0,'F4'],[1,'F4'],[2,'F4'],[2.5,'F4']]),
+  bar([48,52,55], 36, [[0,'F4'],[1,'E4'],[2,'E4'],[2.5,'E4']]),
+  bar([50,53,57], 38, [[0,'E4'],[1,'D4'],[2,'D4'],[3,'E4']]),
+  bar([43,47,50], 31, [[0,'D4'],[2,'G4']]),
+  bar([48,52,55], 36, [[0,'E4'],[1,'E4'],[2,'E4']]),
+  bar([48,52,55], 36, [[0,'E4'],[1,'E4'],[2,'E4']]),
+  bar([48,52,55], 36, [[0,'E4'],[1,'G4'],[2,'C4'],[3,'D4']]),
+  bar([48,52,55], 36, [[0,'E4']]),
+  bar([53,57,60], 41, [[0,'F4'],[1,'F4'],[2,'F4'],[2.5,'F4']]),
+  bar([48,52,55], 36, [[0,'F4'],[1,'E4'],[2,'E4'],[2.5,'E4']]),
+  bar([43,47,50], 31, [[0,'G4'],[1,'G4'],[2,'F4'],[3,'D4']]),
+  bar([48,52,55], 36, [[0,'C4']]),
+]});
+let musicOn = false;
+const musicBtn = document.getElementById('musicBtn');
+musicBtn?.addEventListener('click', async () => {
+  musicOn = !musicOn;
+  musicBtn.classList.toggle('on', musicOn);
+  musicBtn.textContent = musicOn ? '🔊 音樂' : '🎵 音樂';
+  if (musicOn) { player.setMuted(false); await player.start(); }
+  else player.stop();
+});
+
+// fold/unfold only from its button (a stray tap no longer collapses the world)
+let folded = false;
+const foldBtn = document.getElementById('foldBtn');
+foldBtn?.addEventListener('click', () => {
+  folded = !folded;
+  H.setOpen(!folded);
+  foldBtn.textContent = folded ? '📖 展開' : '📖 折平';
+});
+H.cue(0.15, () => H.setOpen(true));   // rise on load (autoOpen off so clicks don't fold)
+
+// virtual joystick (touch + mouse): drives the same steer() the keys use
+const joy = document.getElementById('joy'), knob = document.getElementById('joyKnob');
+if (joy && knob) {
+  let joyId = null;
+  const setKnob = (dx, dy) => { knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`; };
+  const joyMove = (e) => {
+    const r = joy.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let dx = e.clientX - cx, dy = e.clientY - cy;
+    const len = Math.hypot(dx, dy), max = r.width / 2 - 8;
+    if (len > max) { dx *= max / len; dy *= max / len; }
+    setKnob(dx, dy);
+    if (len > 10) window.__papercraft?.steer(dx, dy); else window.__papercraft?.steer(null);
+  };
+  joy.addEventListener('pointerdown', (e) => { joyId = e.pointerId; joy.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault(); });
+  joy.addEventListener('pointermove', (e) => { if (e.pointerId === joyId) joyMove(e); });
+  const joyEnd = (e) => { if (e.pointerId !== joyId) return; joyId = null; setKnob(0, 0); window.__papercraft?.steer(null); };
+  joy.addEventListener('pointerup', joyEnd);
+  joy.addEventListener('pointercancel', joyEnd);
+}
+
+// tap a lantern/stall/tree: chime + a little hop of the nearest piece instead of folding
+let tapAt = null;
+H.renderer.domElement.addEventListener('pointerdown', (e) => { tapAt = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+H.renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!tapAt || performance.now() - tapAt.t > 350 || Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) > 8) return;
+  tapAt = null;
+  if (musicOn) player.chime([72, 76, 79, 84, 88], { vel: 0.14 });
+  const p = H.groundAt((e.clientX / innerWidth) * 2 - 1, -((e.clientY / innerHeight) * 2 - 1));
+  if (!p) return;
+  let best = null, bd = 1e9;
+  for (const h of H.hinges) { const d = Math.hypot(h.x - p.x, h.z - p.z); if (d < bd) { bd = d; best = h; } }
+  if (best && bd < 7 && best !== heroHandle) { H.fold(best, false); setTimeout(() => H.fold(best, true), 450); }
+});
 
 // ---- life: falling snow + steam over the food stalls ----
 const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 1225, wind: [0.5, 0.2] });
