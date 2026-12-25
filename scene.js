@@ -272,7 +272,7 @@ for (const [sx, dz, s] of [[-1.05, 5.5, 2.0], [1.05, 6.5, 2.1], [0.35, 8.5, 1.6]
 
 // ---- life: falling snow + steam over the food stalls ----
 const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 1225, wind: [0.5, 0.2] });
-life.fallers({ count: 130, cut: 'snow', colors: ['#f4f6fb', '#e8ecf4', '#ffffff'], size: [0.14, 0.26], fall: [0.55, 1.0], land: 7 });
+life.fallers({ count: 130, cut: 'flake', colors: ['#f4f6fb', '#e8ecf4', '#ffffff'], size: [0.14, 0.26], fall: [0.55, 1.0], land: 7 });
 life.puffs({ at: steamAt.slice(0, 8), perEmitter: 3, life: 4.5, rise: 0.5, size: [0.22, 0.5], colors: ['#e8ecf4', '#dfe6f2'] });
 life.setNight(1);
 life.reset(H.target);
